@@ -15,15 +15,15 @@ local utils = require("codecompanion.filewise.utils")
 M.config = {
   prompt_dirs = {
     ".github/prompts",
-    (vim.env.XDG_CONFIG_HOME or (vim.env.HOME .. '/.config')) .. '/codecompanion/filewise/prompts',
+    (vim.env.XDG_CONFIG_HOME or (vim.env.HOME .. "/.config")) .. "/codecompanion/filewise/prompts",
   },
   prompt_role = "user",
   model_map = {},
   tool_map = {},
   format_content = function(body)
-    return body:gsub('%f[#]#','###')
+    return body:gsub("%f[#]#", "###")
   end,
-  root_markers = { '.git', '.github' },
+  root_markers = { ".git", ".github" },
 }
 
 ---Format tools for display in prompt content.
@@ -34,7 +34,7 @@ local function format_tools(tools)
   for _, t in ipairs(tools or {}) do
     local mapped = M.config.tool_map[t]
     if not mapped then
-      table.insert(res, '@{' .. t .. '}')
+      table.insert(res, "@{" .. t .. "}")
     elseif type(mapped) == "string" then
       table.insert(res, mapped)
     elseif type(mapped) == "table" then
@@ -42,9 +42,9 @@ local function format_tools(tools)
     end
   end
   if #res > 0 then
-    return '\n\n**Available tools:** ' .. table.concat(res, ", ") .. '\n\n'
+    return "\n\n**Available tools:** " .. table.concat(res, ", ") .. "\n\n"
   else
-    return ''
+    return ""
   end
 end
 
@@ -54,91 +54,105 @@ end
 ---@param body string[] List of lines from mode body
 ---@return string Fromatted prompt body
 local function format_body(ctx, file, body)
-  local body = table.concat(body, '\n')
+  local body = table.concat(body, "\n")
   -- User format function
   body = M.config.format_content(body)
   -- Workspace variables: ${workspaceFolder}, ${workspaceFolderBasename}
   local workspace_folder = utils.find_project_root(M.config.root_markers) or vim.fn.getcwd()
-  local workspace_folder_basename = workspace_folder:gsub('^.+/',''):gsub('/+$','')
-  body = body:gsub('%${workspaceFolder}', workspace_folder)
-             :gsub('%${workspaceFolderBasename}', workspace_folder_basename)
+  local workspace_folder_basename = workspace_folder:gsub("^.+/", ""):gsub("/+$", "")
+  body =
+    body:gsub("%${workspaceFolder}", workspace_folder):gsub("%${workspaceFolderBasename}", workspace_folder_basename)
   -- File context variables: ${file}, ${fileBasename}, ${fileDirname}, ${fileBasenameNoExtension}
   -- TODO This might not be the name of the prompt file but the name of the file in the active buffer.
-  local file_basename = file:gsub('^.+/','')
-  local file_basename_noext = file_basename:gsub('%..-$','')
-  local file_dirname = Path:new(file):parent():absolute():gsub('^.+/','')
-  body = body:gsub('%${file}', file)
-             :gsub('%${fileBasename}', file_basename)
-             :gsub('%${fileBasenameNoExtension}', file_basename_noext)
-             :gsub('%${fileDirname}', file_dirname)
+  local file_basename = file:gsub("^.+/", "")
+  local file_basename_noext = file_basename:gsub("%..-$", "")
+  local file_dirname = Path:new(file):parent():absolute():gsub("^.+/", "")
+  body = body
+    :gsub("%${file}", file)
+    :gsub("%${fileBasename}", file_basename)
+    :gsub("%${fileBasenameNoExtension}", file_basename_noext)
+    :gsub("%${fileDirname}", file_dirname)
   -- Input variables: ${input:variableName}, ${input:variableName:placeholder} (pass values to the prompt from the chat input field)
-  body = body:gsub('%${input:([%w-_]+):?([^}]*)}', function(var, default)
+  body = body:gsub("%${input:([%w-_]+):?([^}]*)}", function(var, default)
     -- TODO: use vim.ui.input when it becomes synchronous
-    return vim.fn.input('Value for ' .. var .. ': ', default)
+    return vim.fn.input("Value for " .. var .. ": ", default)
   end)
   -- Selection variables: ${selection}, ${selectedText}
   local selection = {}
   if ctx and ctx.is_visual and #ctx.lines > 0 then
-    table.insert(selection, '')
-    table.insert(selection, '```' .. ctx.filetype)
+    table.insert(selection, "")
+    table.insert(selection, "```" .. ctx.filetype)
     vim.list_extend(selection, ctx.lines)
-    table.insert(selection, '```')
-    table.insert(selection, '')
+    table.insert(selection, "```")
+    table.insert(selection, "")
   else
     -- TODO: query for register?
-    selection = vim.fn.getreg('*', 1, true)
+    selection = vim.fn.getreg("+", 1, true)
   end
-  selection = table.concat(selection, '\n')
-  body = body:gsub('%${(selection|selectedText)}', selection)
+  selection = table.concat(selection, "\n")
+  body = body:gsub("%${(selection|selectedText)}", selection)
   return body
 end
 
 ---Returns a prettified prompt name with spaces and capitalization.
----@param str string The original prompt name
+--@param str string The original prompt name
 ---@return string Prettified prompt name
 local function prettify_name(str)
-  return str:gsub('[-_]', ' ')              -- Replace - and _ with spaces
-            :gsub("%f[%a]%l", string.upper) -- Capitalize first letter of each word
+  return str
+    :gsub("[-_]", " ") -- Replace - and _ with spaces
+    :gsub("%f[%a]%l", string.upper) -- Capitalize first letter of each word
 end
 
 ---Create a CodeCompanion prompt from a Copilot prompt file.
 ---@param short_name string The prompt short name
 ---@param file string Path to the prompt file
----@return str The prompt name
+---@return string The prompt name
 ---@return table The custom prompt
 local function make_prompt(short_name, file)
   local fm, body = frontmatter.parse(file, true)
   local name = fm.title or prettify_name(short_name)
-  return name, {
-    strategy = "chat",
-    description = fm.description or ("Custom prompt from " .. short_name .. ".prompt.md"),
-    opts = {
-      short_name = short_name,
-      is_slash_cmd = true,
-      auto_submit = true,
-      adapter = {
-        model = fm.model and M.config.model_map[fm.model] or fm.model,
-      },
-      stop_context_insertion = true,
-    },
-    prompts = {
-      {
-        role = M.config.prompt_role,
-        content = function(ctx)
-          return format_body(ctx, file, body)
-        end,
-      },
-      {
-        role = "user",
-        content = function(ctx)
-          return format_tools(fm.tools)
-        end,
-        condition = function(ctx)
-          return fm.tools and #fm.tools > 0
-        end,
-      }
+
+  -- get model and adapter from frontmatter if specified
+  local adapter = {}
+  if fm then
+    local adapter_name = fm.adapter or "copilot"
+    local model_name = fm.model and M.config.model_map[fm.model] or fm.model
+    adapter = {
+      name = adapter_name,
+      model = model_name,
     }
-  }
+  end
+
+  return name,
+    {
+      strategy = "chat",
+      description = fm.description or ("Custom prompt from " .. short_name .. ".prompt.md"),
+      opts = {
+        short_name = "prompt--" .. short_name,
+        is_slash_cmd = true,
+        auto_submit = false,
+        adapter = adapter,
+        stop_context_insertion = true,
+        index = 200,
+      },
+      prompts = {
+        {
+          role = M.config.prompt_role,
+          content = function(ctx)
+            return format_body(ctx, file, body)
+          end,
+        },
+        {
+          role = "user",
+          content = function(ctx)
+            return format_tools(fm.tools)
+          end,
+          condition = function(ctx)
+            return fm.tools and #fm.tools > 0
+          end,
+        },
+      },
+    }
 end
 
 ---Normalize prompt directories
@@ -165,7 +179,7 @@ function M.setup(opts)
   local prompt_library = require("codecompanion.config").config.prompt_library
   local files = scan.scan_dir(gather_prompt_dirs(), { search_pattern = "%.prompt%.md$" })
   for _, file in ipairs(files) do
-    local short_name = file:gsub('^.+/',''):gsub('%.prompt.md$', '')
+    local short_name = file:gsub("^.+/", ""):gsub("%.prompt.md$", "")
     local name, prompt = make_prompt(short_name, file)
     prompt_library[name] = prompt
   end
