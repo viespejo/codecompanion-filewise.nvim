@@ -128,7 +128,7 @@ local function make_prompt(short_name, file)
       strategy = "chat",
       description = fm.description or ("Custom prompt from " .. short_name .. ".prompt.md"),
       opts = {
-        short_name = "prompt--" .. short_name,
+        alias = "prompt--" .. short_name,
         is_slash_cmd = true,
         auto_submit = false,
         adapter = adapter,

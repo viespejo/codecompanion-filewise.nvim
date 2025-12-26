@@ -5,9 +5,9 @@ local scan = require("plenary.scandir")
 
 local frontmatter = require("codecompanion.filewise.frontmatter")
 local utils = require("codecompanion.filewise.utils")
-local cc_slash_file = require("codecompanion.strategies.chat.slash_commands.file")
+local cc_slash_file = require("codecompanion.interactions.chat.slash_commands.file")
 local cc_config = require("codecompanion.config")
-local cc_chat_helpers = require("codecompanion.strategies.chat.helpers")
+local cc_chat_helpers = require("codecompanion.interactions.chat.helpers")
 
 local uv = vim.loop
 
@@ -144,7 +144,7 @@ local function add_instructions(chat, file)
   chat.context:add({
     id = "<file>" .. file .. "</file>",
     path = file,
-    source = "codecompanion.strategies.chat.slash_commands.file",
+    source = "codecompanion.interactions.chat.slash_commands.file",
   })
 end
 
@@ -152,7 +152,7 @@ end
 ---@param bufnr integer Buffer number
 function M.sync_context(bufnr)
   -- Get current chat
-  local chat = require("codecompanion.strategies.chat").buf_get_chat(bufnr)
+  local chat = require("codecompanion.interactions.chat").buf_get_chat(bufnr)
   if not chat then
     return
   end
@@ -232,7 +232,7 @@ function M.setup(opts)
   end, { desc = "Sync custom instructions to context", nargs = "?" })
 
   -- Keymaps
-  local keymaps = require("codecompanion.config").strategies.chat.keymaps
+  local keymaps = require("codecompanion.config").interactions.chat.keymaps
   keymaps.sync_context = {
     modes = {
       n = M.config.keymaps.sync_context,
@@ -257,7 +257,7 @@ function M.setup(opts)
 
   -- Patch #buffer variable to trigger context injection
   if M.config.triggers.variable_buffer then
-    local ok, variable_buffer = pcall(require, "codecompanion.strategies.chat.variables.buffer")
+    local ok, variable_buffer = pcall(require, "codecompanion.interactions.chat.variables.buffer")
     if ok and variable_buffer and variable_buffer.output then
       local orig_output = variable_buffer.output
       variable_buffer.output = function(self, ...)
@@ -274,7 +274,7 @@ function M.setup(opts)
 
   -- Patch /file slash command to trigger context injection
   if M.config.triggers.slash_file then
-    local ok, slash_file = pcall(require, "codecompanion.strategies.chat.slash_commands.file")
+    local ok, slash_file = pcall(require, "codecompanion.interactions.chat.slash_commands.file")
     if ok and slash_file and slash_file.output then
       local orig_output = slash_file.output
       slash_file.output = function(self, ...)
@@ -291,7 +291,7 @@ function M.setup(opts)
 
   -- Patch /buffer slash command to trigger context injection
   if M.config.triggers.slash_buffer then
-    local ok, slash_buffer = pcall(require, "codecompanion.strategies.chat.slash_commands.buffer")
+    local ok, slash_buffer = pcall(require, "codecompanion.interactions.chat.slash_commands.buffer")
     if ok and slash_buffer and slash_buffer.output then
       local orig_output = slash_buffer.output
       slash_buffer.output = function(self, ...)
